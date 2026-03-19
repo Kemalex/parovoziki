@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Паровозики: Угадай и Раскрась</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Baloo 2', 'Arial Rounded MT Bold', cursive, sans-serif;
+    background: #FFFAEF;
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+  button { font-family: 'Baloo 2', cursive, sans-serif; }
+
+  @keyframes bounce-in {
+    0%   { transform: scale(0.4); opacity: 0; }
+    60%  { transform: scale(1.18); opacity: 1; }
+    80%  { transform: scale(0.94); }
+    100% { transform: scale(1); }
+  }
+  @keyframes shake {
+    0%,100% { transform: translateX(0) rotate(0deg); }
+    15%     { transform: translateX(-12px) rotate(-3deg); }
+    30%     { transform: translateX(12px) rotate(3deg); }
+    45%     { transform: translateX(-9px) rotate(-2deg); }
+    60%     { transform: translateX(9px) rotate(2deg); }
+    75%     { transform: translateX(-5px); }
+    90%     { transform: translateX(5px); }
+  }
+  @keyframes confetti-fall {
+    0%   { transform: translateY(-40px) rotate(0deg) scale(1); opacity: 1; }
+    100% { transform: translateY(105vh) rotate(800deg) scale(0.4); opacity: 0; }
+  }
+  @keyframes pulse {
+    0%,100% { transform: scale(1); }
+    50%     { transform: scale(1.1); }
+  }
+  @keyframes wiggle {
+    0%,100% { transform: rotate(0deg); }
+    25%     { transform: rotate(-8deg); }
+    75%     { transform: rotate(8deg); }
+  }
+  @keyframes train-chug {
+    0%,100% { transform: translateY(0px); }
+    50%     { transform: translateY(-4px); }
+  }
+  @keyframes glow-green {
+    0%,100% { box-shadow: 0 0 0 0 rgba(0,200,130,.5); }
+    50%     { box-shadow: 0 0 28px 10px rgba(0,200,130,.4); }
+  }
+  @keyframes star-pop {
+    0%   { transform: scale(0) rotate(-20deg); opacity: 0; }
+    70%  { transform: scale(1.25) rotate(5deg); opacity: 1; }
+    100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+  @keyframes slide-up {
+    0%   { transform: translateY(30px); opacity: 0; }
+    100% { transform: translateY(0); opacity: 1; }
+  }
+
+  .card-btn { transition: transform .15s ease, box-shadow .15s ease; }
+  .card-btn:hover  { transform: translateY(-5px) scale(1.04); }
+  .card-btn:active { transform: scale(0.93); }
+  .tool-btn:active { transform: scale(0.86) !important; }
+  .color-btn:active { transform: scale(0.82) !important; }
+  .tab-btn:active { transform: scale(0.93); }
+  .bounce-btn { transition: transform .15s; }
+  .bounce-btn:hover  { transform: scale(1.06); }
+  .bounce-btn:active { transform: scale(0.91); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback, useMemo } = React;
+
+/* ════════════════════════════════════════
+   DATA
+════════════════════════════════════════ */
+const TRAINS = {
+  steam:    { emoji:'🚂', name:'Паровоз',    sound:'Ту-ту!',    color:'#FF6B35', bg:'#FFF3EC', desc:'пыхтит и пускает дым' },
+  speed:    { emoji:'🚄', name:'Скоростной', sound:'Вжжжух!',   color:'#0CB4E0', bg:'#E8F9FF', desc:'самый быстрый' },
+  freight:  { emoji:'🚃', name:'Товарный',   sound:'Буф-буф!',  color:'#F9CA24', bg:'#FFFCE0', desc:'везёт тяжёлые грузы' },
+  metro:    { emoji:'🚇', name:'Метро',      sound:'Шшш-шш!',   color:'#8B5CF6', bg:'#F3EFFF', desc:'едет под землёй' },
+  mountain: { emoji:'🚞', name:'Горный',     sound:'Пых-пых!',  color:'#16A34A', bg:'#EDFFF4', desc:'едет в горах' },
+  mono:     { emoji:'🚝', name:'Монорельс',  sound:'Зззум!',    color:'#EC4899', bg:'#FFF0F7', desc:'едет на одном рельсе' },
+};
+
+const QUESTIONS = [
+  { hint:'💨', text:'Кто пыхтит и пускает дым из трубы?',   correct:'steam',    wrong:['speed','metro'] },
+  { hint:'⚡', text:'Кто самый-самый быстрый на свете?',    correct:'speed',    wrong:['steam','freight'] },
+  { hint:'📦', text:'Кто везёт тяжёлые грузы и ящики?',    correct:'freight',  wrong:['steam','mono'] },
+  { hint:'🌍', text:'Кто едет прямо под землёй?',           correct:'metro',    wrong:['speed','mountain'] },
+  { hint:'⛰️', text:'Кто поднимается высоко в горы?',       correct:'mountain', wrong:['freight','steam'] },
+  { hint:'🎪', text:'Кто едет на ОДНОМ-единственном рельсе?', correct:'mono',   wrong:['metro','speed'] },
+];
+
+const PALETTE = [
+  '#EE2222','#FF8C00','#FFD700','#22BB22',
+  '#00AAFF','#2233EE','#AA33FF','#FF33BB',
+  '#FFFFFF','#A0522D','#888888','#111111',
+];
+
+/* ════════════════════════════════════════
+   CONFETTI
+════════════════════════════════════════ */
+function Confetti() {
+  const pieces = useMemo(() => {
+    const colors = ['#FF6B35','#FFD700','#00BFFF','#FF33CC','#33DD55','#CC44FF'];
+    return Array.from({length:50}, (_,i) => ({
+      id:i,
+      x: Math.random()*100,
+      c: colors[i % colors.length],
+      delay: Math.random()*0.5,
+      dur: 1.2 + Math.random()*1,
+      size: 9 + Math.random()*11,
+      circle: Math.random() > 0.5,
+    }));
+  }, []);
+  return (
+    <div style={{position:'fixed',inset:0,pointerEvents:'none',zIndex:9999,overflow:'hidden'}}>
+      {pieces.map(p => (
+        <div key={p.id} style={{
+          position:'absolute', left:`${p.x}%`, top:'-50px',
+          width:p.size, height:p.size, background:p.c,
+          borderRadius: p.circle ? '50%' : '3px',
+          animation:`confetti-fall ${p.dur}s ${p.delay}s ease-in both`,
+        }}/>
+      ))}
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════
+   RAILWAY PROGRESS BAR
+════════════════════════════════════════ */
+function RailwayProgress({ current, total }) {
+  const pct = (current / total) * 100;
+  return (
+    <div style={{padding:'0 16px 14px'}}>
+      <div style={{
+        height:26, background:'#EDE8DC', borderRadius:13,
+        position:'relative', overflow:'visible',
+        border:'2px solid #D8D0C0',
+      }}>
+        <div style={{
+          position:'absolute', inset:2, borderRadius:9,
+          background:'linear-gradient(90deg,#FF6B35,#FFAA44)',
+          width:`calc(${pct}% - 4px)`,
+          transition:'width .5s ease',
+          minWidth: pct > 0 ? 10 : 0,
+        }}/>
+        {Array.from({length:total}, (_,i) => (
+          <div key={i} style={{
+            position:'absolute',
+            left:`${(i / total)*100 + 1}%`,
+            top:3, bottom:3,
+            width:`${(0.7/total)*100}%`,
+            background: i < current ? 'rgba(255,255,255,.45)' : 'rgba(0,0,0,.1)',
+            borderRadius:2,
+          }}/>
+        ))}
+        <div style={{
+          position:'absolute', top:'50%',
+          transform:'translateY(-50%)',
+          left:`calc(${Math.min(pct,96)}% - 12px)`,
+          transition:'left .5s ease',
+          fontSize:22, lineHeight:1,
+          animation:'train-chug .5s infinite',
+          filter:'drop-shadow(0 2px 3px rgba(0,0,0,.2))',
+        }}>🚂</div>
+      </div>
+      <div style={{textAlign:'center',marginTop:5,fontSize:13,color:'#AAA',fontWeight:600}}>
+        Загадка {current} из {total}
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════
+   QUIZ MODE
+════════════════════════════════════════ */
+function QuizMode() {
+  const [qIdx, setQIdx] = useState(0);
+  const [selected, setSelected] = useState(null);
+  const [shaking, setShaking] = useState(null);
+  const [showConfetti, setShowConfetti] = useState(false);
+  const [showWrong, setShowWrong] = useState(false);
+  const [score, setScore] = useState(0);
+  const [done, setDone] = useState(false);
+
+  const q = QUESTIONS[qIdx];
+
+  const options = useMemo(() => {
+    const ids = [q.correct, ...q.wrong];
+    const arr = [...ids];
+    // Simple deterministic shuffle per question
+    for (let i = arr.length-1; i > 0; i--) {
+      const j = (qIdx * 17 + i * 11) % (i + 1);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr.map(id => ({id, ...TRAINS[id]}));
+  }, [qIdx]);
+
+  const answer = (id) => {
+    if (selected !== null) return;
+    setSelected(id);
+    if (id === q.correct) {
+      setScore(s => s+1);
+      setShowConfetti(true);
+      setTimeout(() => {
+        setShowConfetti(false);
+        setSelected(null);
+        setShowWrong(false);
+        if (qIdx+1 >= QUESTIONS.length) setDone(true);
+        else setQIdx(i => i+1);
+      }, 1900);
+    } else {
+      setShaking(id);
+      setShowWrong(true);
+      setTimeout(() => {
+        setShaking(null);
+        setSelected(null);
+        setShowWrong(false);
+      }, 750);
+    }
+  };
+
+  const restart = () => {
+    setQIdx(0); setSelected(null); setScore(0);
+    setDone(false); setShowWrong(false);
+  };
+
+  if (done) {
+    const stars = score >= 5 ? 3 : score >= 3 ? 2 : 1;
+    return (
+      <div style={{textAlign:'center',padding:'24px 16px',animation:'bounce-in .6s ease'}}>
+        <div style={{fontSize:88,animation:'wiggle 1.2s infinite',marginBottom:8}}>🏆</div>
+        <div style={{fontSize:34,fontWeight:800,color:'#FF6B35',marginBottom:6}}>
+          Молодец!
+        </div>
+        <div style={{fontSize:20,color:'#555',marginBottom:14}}>
+          Ты угадал {score} из {QUESTIONS.length} поездов!
+        </div>
+        <div style={{display:'flex',justifyContent:'center',gap:6,marginBottom:28}}>
+          {[0,1,2].map(i => (
+            <div key={i} style={{
+              fontSize:52,
+              animation: i < stars ? `star-pop .4s ${i*.15}s both ease` : undefined,
+            }}>
+              {i < stars ? '⭐' : '☆'}
+            </div>
+          ))}
+        </div>
+        <button onClick={restart} className="bounce-btn" style={{
+          background:'linear-gradient(135deg,#FF6B35,#FF9A3C)',
+          color:'#fff', border:'none', borderRadius:26,
+          padding:'16px 46px', fontSize:22, fontWeight:800,
+          cursor:'pointer', boxShadow:'0 6px 24px rgba(255,107,53,.5)',
+        }}>🚂 Играть снова!</button>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{padding:'0 6px 14px'}}>
+      {showConfetti && <Confetti/>}
+      <RailwayProgress current={qIdx+1} total={QUESTIONS.length}/>
+
+      {/* Question card */}
+      <div style={{
+        background:'linear-gradient(135deg,#FFF7F0,#FFEEDD)',
+        borderRadius:26, padding:'18px 20px 14px',
+        textAlign:'center', marginBottom:18,
+        border:'3px solid #FFCCA0',
+        boxShadow:'0 5px 18px rgba(255,107,53,.14)',
+      }}>
+        <div style={{fontSize:62,animation:'pulse 2s infinite ease-in-out',lineHeight:1.1}}>
+          {q.hint}
+        </div>
+        <div style={{fontSize:21,fontWeight:700,color:'#333',marginTop:10,lineHeight:1.45}}>
+          {q.text}
+        </div>
+      </div>
+
+      {/* Answer cards */}
+      <div style={{display:'flex',gap:10,justifyContent:'center',flexWrap:'wrap'}}>
+        {options.map(train => {
+          const isSel  = selected === train.id;
+          const isOK   = train.id === q.correct;
+          const doShake = shaking === train.id;
+          return (
+            <button key={train.id} onClick={() => answer(train.id)}
+              className="card-btn"
+              style={{
+                flex:'1 1 28%', minWidth:100, maxWidth:158,
+                background: isSel && isOK  ? 'linear-gradient(135deg,#00C896,#00DDB0)'
+                          : isSel && !isOK ? 'linear-gradient(135deg,#FF7070,#FF9090)'
+                          : train.bg,
+                border:`3px solid ${isSel && isOK ? '#00A878' : isSel ? '#EE4444' : train.color}`,
+                borderRadius:22, padding:'15px 10px',
+                cursor: selected ? 'default' : 'pointer',
+                textAlign:'center',
+                animation: doShake   ? 'shake .65s ease'
+                         : isSel && isOK ? 'glow-green .5s ease' : undefined,
+                boxShadow:`0 5px 18px ${train.color}33`,
+                transition:'border-color .2s',
+              }}>
+              <div style={{fontSize:52,lineHeight:1,marginBottom:7}}>{train.emoji}</div>
+              <div style={{fontSize:16,fontWeight:800,color:'#222',lineHeight:1.2}}>{train.name}</div>
+              <div style={{fontSize:13,color:'#888',marginTop:4}}>{train.sound}</div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Feedback */}
+      <div style={{textAlign:'center',marginTop:14,minHeight:38}}>
+        {selected && selected === q.correct && (
+          <div style={{fontSize:26,fontWeight:800,color:'#00C896',animation:'bounce-in .4s ease'}}>
+            🎉 Правильно! Отлично!
+          </div>
+        )}
+        {showWrong && (
+          <div style={{fontSize:22,fontWeight:700,color:'#FF7070',animation:'slide-up .3s ease'}}>
+            Попробуй ещё раз! 😊
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════
+   TRAIN DRAWINGS
+════════════════════════════════════════ */
+function rr(ctx, x, y, w, h, r) {
+  // Rounded rect path helper (without beginPath)
+  const R = typeof r === 'number' ? r : 6;
+  ctx.moveTo(x+R, y);
+  ctx.lineTo(x+w-R, y);
+  ctx.quadraticCurveTo(x+w, y, x+w, y+R);
+  ctx.lineTo(x+w, y+h-R);
+  ctx.quadraticCurveTo(x+w, y+h, x+w-R, y+h);
+  ctx.lineTo(x+R, y+h);
+  ctx.quadraticCurveTo(x, y+h, x, y+h-R);
+  ctx.lineTo(x, y+R);
+  ctx.quadraticCurveTo(x, y, x+R, y);
+  ctx.closePath();
+}
+
+function drawShape(ctx, fn) {
+  ctx.beginPath();
+  fn();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.strokeStyle = '#222222';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+}
+
+function drawGround(ctx, W, H) {
+  ctx.fillStyle = '#D4EDDA';
+  ctx.fillRect(0, H-30, W, 30);
+  ctx.strokeStyle = '#8D8D8D'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(0, H-22); ctx.lineTo(W, H-22); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, H-11); ctx.lineTo(W, H-11); ctx.stroke();
+  for (let x = 10; x < W; x += 28) {
+    ctx.fillStyle = '#A1887F';
+    ctx.fillRect(x, H-27, 18, 19);
+  }
+}
+
+function drawSteamTrain(ctx, W, H) {
+  drawGround(ctx, W, H);
+
+  // Boiler body
+  drawShape(ctx, () => rr(ctx, 70, 138, 245, 92, 10));
+
+  // Front nose
+  drawShape(ctx, () => {
+    ctx.moveTo(70, 138); ctx.lineTo(70, 230);
+    ctx.lineTo(48, 218); ctx.lineTo(48, 148); ctx.closePath();
+  });
+
+  // Cab
+  drawShape(ctx, () => rr(ctx, 276, 100, 106, 130, 10));
+
+  // Cab window
+  drawShape(ctx, () => rr(ctx, 290, 114, 78, 48, 9));
+
+  // Chimney base
+  drawShape(ctx, () => rr(ctx, 104, 122, 38, 19, 4));
+  // Chimney pipe
+  drawShape(ctx, () => rr(ctx, 113, 96, 20, 29, 4));
+  // Chimney top
+  drawShape(ctx, () => rr(ctx, 103, 89, 42, 12, 4));
+
+  // Steam dome (big)
+  drawShape(ctx, () => {
+    ctx.arc(205, 140, 26, Math.PI, 0, false);
+    ctx.lineTo(231, 140); ctx.lineTo(179, 140); ctx.closePath();
+  });
+  // Safety valve
+  drawShape(ctx, () => {
+    ctx.arc(160, 140, 17, Math.PI, 0, false);
+    ctx.lineTo(177, 140); ctx.lineTo(143, 140); ctx.closePath();
+  });
+
+  // Front buffer
+  drawShape(ctx, () => rr(ctx, 29, 183, 22, 30, 4));
+
+  // Big wheels × 3
+  [135, 212, 284].forEach(cx => {
+    drawShape(ctx, () => { ctx.arc(cx, H-44, 37, 0, Math.PI*2); });
+    drawShape(ctx, () => { ctx.arc(cx, H-44, 20, 0, Math.PI*2); });
+    ctx.beginPath(); ctx.arc(cx, H-44, 7, 0, Math.PI*2);
+    ctx.fillStyle='#444'; ctx.fill();
+  });
+
+  // Small front wheel
+  drawShape(ctx, () => { ctx.arc(70, H-38, 21, 0, Math.PI*2); });
+  drawShape(ctx, () => { ctx.arc(70, H-38, 11, 0, Math.PI*2); });
+
+  // Connecting rod
+  ctx.beginPath(); ctx.moveTo(135, H-44); ctx.lineTo(284, H-44);
+  ctx.strokeStyle='#555'; ctx.lineWidth=7; ctx.stroke();
+  ctx.strokeStyle='#222'; ctx.lineWidth=3;
+
+  // Piston rod
+  drawShape(ctx, () => {
+    ctx.moveTo(49, 178); ctx.lineTo(135, 178);
+    ctx.lineTo(135, 186); ctx.lineTo(49, 186); ctx.closePath();
+  });
+
+  // Smoke puffs
+  [[125,80,16],[147,60,21],[168,41,24]].forEach(([x,y,r]) => {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2);
+    ctx.fillStyle='#F0F0F0'; ctx.fill();
+    ctx.strokeStyle='#CCCCCC'; ctx.lineWidth=2; ctx.stroke();
+    ctx.lineWidth=3; ctx.strokeStyle='#222';
+  });
+}
+
+function drawSpeedTrain(ctx, W, H) {
+  drawGround(ctx, W, H);
+
+  // Main aerodynamic body
+  drawShape(ctx, () => {
+    ctx.moveTo(38, 175);
+    ctx.bezierCurveTo(18,172,8,154,20,138);
+    ctx.lineTo(420,133); ctx.lineTo(440,154);
+    ctx.lineTo(440,218); ctx.lineTo(38,218); ctx.closePath();
+  });
+
+  // Nose tip
+  drawShape(ctx, () => {
+    ctx.moveTo(20,138); ctx.bezierCurveTo(4,144,4,174,20,180);
+    ctx.lineTo(38,175); ctx.lineTo(38,138); ctx.closePath();
+  });
+
+  // Windows row (5)
+  [62, 142, 222, 302, 377].forEach(x => {
+    drawShape(ctx, () => rr(ctx, x, 145, 62, 36, 9));
+  });
+
+  // Bottom stripe panel
+  drawShape(ctx, () => rr(ctx, 38, 209, 402, 12, 3));
+
+  // Pantograph support
+  drawShape(ctx, () => {
+    ctx.moveTo(292,133); ctx.lineTo(275,94); ctx.lineTo(271,94);
+    ctx.lineTo(288,133); ctx.closePath();
+  });
+  drawShape(ctx, () => {
+    ctx.moveTo(310,133); ctx.lineTo(327,94); ctx.lineTo(323,94);
+    ctx.lineTo(306,133); ctx.closePath();
+  });
+  // Pantograph bar
+  drawShape(ctx, () => {
+    ctx.moveTo(268,91); ctx.lineTo(330,91);
+    ctx.lineTo(330,97); ctx.lineTo(268,97); ctx.closePath();
+  });
+
+  // Wheels × 4
+  [88, 200, 316, 412].forEach(cx => {
+    drawShape(ctx, () => { ctx.arc(cx, H-46, 24, 0, Math.PI*2); });
+    drawShape(ctx, () => { ctx.arc(cx, H-46, 12, 0, Math.PI*2); });
+    ctx.beginPath(); ctx.arc(cx, H-46, 4, 0, Math.PI*2);
+    ctx.fillStyle='#444'; ctx.fill();
+  });
+
+  // Speed lines
+  for (let i=0; i<5; i++) {
+    ctx.beginPath(); ctx.moveTo(6, 186+i*7); ctx.lineTo(46, 186+i*7);
+    ctx.strokeStyle=`rgba(190,190,190,${0.9-i*.15})`; ctx.lineWidth=2.5-i*.3; ctx.stroke();
+  }
+  ctx.lineWidth=3; ctx.strokeStyle='#222';
+}
+
+function drawFreightTrain(ctx, W, H) {
+  drawGround(ctx, W, H);
+
+  // Engine cab body
+  drawShape(ctx, () => rr(ctx, 18, 128, 100, 122, 9));
+  // Engine window
+  drawShape(ctx, () => rr(ctx, 32, 144, 72, 50, 9));
+  // Engine chimney base
+  drawShape(ctx, () => rr(ctx, 38,116,30,16,4));
+  drawShape(ctx, () => rr(ctx, 43,100,20,19,4));
+  drawShape(ctx, () => rr(ctx, 36, 93, 34, 10, 4));
+
+  // Coupler 1
+  drawShape(ctx, () => rr(ctx, 116,168,20,18,4));
+
+  // Freight car 1 — wooden box car
+  drawShape(ctx, () => rr(ctx, 135,132,136,118,7));
+  // Vertical slats
+  [155,178,202,226,250].forEach(x => {
+    ctx.beginPath(); ctx.moveTo(x,134); ctx.lineTo(x,248);
+    ctx.strokeStyle='#DDD'; ctx.lineWidth=2; ctx.stroke();
+  });
+  // Mid horizontal bar
+  ctx.beginPath(); ctx.moveTo(137,191); ctx.lineTo(269,191);
+  ctx.strokeStyle='#CCC'; ctx.lineWidth=2; ctx.stroke();
+  ctx.lineWidth=3; ctx.strokeStyle='#222';
+
+  // Coupler 2
+  drawShape(ctx, () => rr(ctx, 270,168,20,18,4));
+
+  // Freight car 2 — open gondola
+  drawShape(ctx, () => rr(ctx, 289,148,170,102,7));
+  // Inner box
+  drawShape(ctx, () => rr(ctx, 299,157,150,44,5));
+  // Cargo boxes (4)
+  [303,342,381,418].forEach(x => {
+    drawShape(ctx, () => rr(ctx, x,162,30,30,4));
+    ctx.beginPath(); ctx.moveTo(x+3,165); ctx.lineTo(x+27,188);
+    ctx.strokeStyle='#DDD'; ctx.lineWidth=2; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x+27,165); ctx.lineTo(x+3,188);
+    ctx.stroke();
+    ctx.lineWidth=3; ctx.strokeStyle='#222';
+  });
+
+  // Engine wheels × 2 (big)
+  [50,95].forEach(cx => {
+    drawShape(ctx, () => { ctx.arc(cx, H-46, 30, 0, Math.PI*2); });
+    drawShape(ctx, () => { ctx.arc(cx, H-46, 15, 0, Math.PI*2); });
+    ctx.beginPath(); ctx.arc(cx, H-46, 5, 0, Math.PI*2);
+    ctx.fillStyle='#444'; ctx.fill();
+  });
+  // Car wheels × 4 (small)
+  [162,248,318,438].forEach(cx => {
+    drawShape(ctx, () => { ctx.arc(cx, H-46, 22, 0, Math.PI*2); });
+    drawShape(ctx, () => { ctx.arc(cx, H-46, 11, 0, Math.PI*2); });
+  });
+}
+
+const COLORING_TRAINS = [
+  { name:'Паровоз',    emoji:'🚂', draw:drawSteamTrain },
+  { name:'Скоростной', emoji:'🚄', draw:drawSpeedTrain },
+  { name:'Товарный',   emoji:'🚃', draw:drawFreightTrain },
+];
+
+/* ════════════════════════════════════════
+   COLORING MODE
+════════════════════════════════════════ */
+function ColoringMode() {
+  const canvasRef = useRef(null);
+  const lastPos   = useRef(null);
+  const [tool,      setTool]      = useState('bucket');
+  const [color,     setColor]     = useState('#EE2222');
+  const [drawing,   setDrawing]   = useState(false);
+  const [trainIdx,  setTrainIdx]  = useState(0);
+
+  const initCanvas = useCallback(() => {
+    const cv = canvasRef.current; if (!cv) return;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    COLORING_TRAINS[trainIdx].draw(ctx, cv.width, cv.height);
+  }, [trainIdx]);
+
+  useEffect(() => { initCanvas(); }, [initCanvas]);
+
+  /* ---- Flood fill ---- */
+  const floodFill = useCallback((cv, sx, sy, hex) => {
+    if (!hex || hex.length < 7) return;
+    const ctx = cv.getContext('2d');
+    const {width:W, height:H} = cv;
+    const img  = ctx.getImageData(0,0,W,H);
+    const d    = img.data;
+    const base = (sy*W+sx)*4;
+    const tr=d[base],tg=d[base+1],tb=d[base+2];
+    if (tr<80&&tg<80&&tb<80) return; // on outline
+    const fr=parseInt(hex.slice(1,3),16);
+    const fg=parseInt(hex.slice(3,5),16);
+    const fb=parseInt(hex.slice(5,7),16);
+    if (Math.abs(tr-fr)<8&&Math.abs(tg-fg)<8&&Math.abs(tb-fb)<8) return;
+    const TOL=36;
+    const ok=(i)=> Math.abs(d[i]-tr)<=TOL&&Math.abs(d[i+1]-tg)<=TOL&&Math.abs(d[i+2]-tb)<=TOL;
+    const dark=(i)=> d[i]<80&&d[i+1]<80&&d[i+2]<80;
+    const vis = new Uint8Array(W*H);
+    const stk = [sy*W+sx];
+    while (stk.length) {
+      const pos = stk.pop();
+      if (vis[pos]) continue;
+      const i4 = pos*4;
+      if (dark(i4)||!ok(i4)) continue;
+      vis[pos]=1; d[i4]=fr; d[i4+1]=fg; d[i4+2]=fb; d[i4+3]=255;
+      const x=pos%W, y=(pos/W)|0;
+      if (x>0)   stk.push(pos-1);
+      if (x<W-1) stk.push(pos+1);
+      if (y>0)   stk.push(pos-W);
+      if (y<H-1) stk.push(pos+W);
+    }
+    ctx.putImageData(img,0,0);
+  }, []);
+
+  const getPos = (e) => {
+    const cv = canvasRef.current;
+    const r  = cv.getBoundingClientRect();
+    const sx = cv.width  / r.width;
+    const sy = cv.height / r.height;
+    const src = e.touches ? e.touches[0] : e;
+    return {
+      x: Math.max(0,Math.min(cv.width-1,  Math.round((src.clientX-r.left)*sx))),
+      y: Math.max(0,Math.min(cv.height-1, Math.round((src.clientY-r.top)*sy))),
+    };
+  };
+
+  const drawLine = (x1,y1,x2,y2) => {
+    const cv = canvasRef.current;
+    const ctx = cv.getContext('2d');
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2);
+    ctx.strokeStyle = tool==='eraser' ? '#FFFFFF' : color;
+    ctx.lineWidth   = tool==='marker' ? 5 : tool==='brush' ? 22 : 34;
+    ctx.lineCap='round'; ctx.lineJoin='round'; ctx.stroke();
+  };
+
+  const onDown = (e) => {
+    e.preventDefault(); setDrawing(true);
+    const p = getPos(e);
+    lastPos.current = p;
+    if (tool==='bucket') floodFill(canvasRef.current, p.x, p.y, color);
+    else drawLine(p.x,p.y,p.x,p.y);
+  };
+  const onMove = (e) => {
+    e.preventDefault();
+    if (!drawing||tool==='bucket') return;
+    const p = getPos(e);
+    if (lastPos.current) drawLine(lastPos.current.x,lastPos.current.y,p.x,p.y);
+    lastPos.current = p;
+  };
+  const onUp = () => { setDrawing(false); lastPos.current=null; };
+
+  const TOOLS = [
+    {id:'bucket', icon:'🪣', label:'Заливка'},
+    {id:'brush',  icon:'🖌️', label:'Кисточка'},
+    {id:'marker', icon:'✏️', label:'Карандаш'},
+    {id:'eraser', icon:'🧹', label:'Ластик'},
+  ];
+
+  return (
+    <div style={{padding:'0 4px 16px'}}>
+      {/* Train picker */}
+      <div style={{display:'flex',gap:8,marginBottom:10,justifyContent:'center',flexWrap:'wrap'}}>
+        {COLORING_TRAINS.map((t,i) => (
+          <button key={i} onClick={() => setTrainIdx(i)} className="bounce-btn" style={{
+            background: trainIdx===i ? 'linear-gradient(135deg,#FF6B35,#FF9A3C)' : '#fff',
+            color: trainIdx===i ? '#fff' : '#444',
+            border:`3px solid ${trainIdx===i ? '#FF6B35' : '#DDD'}`,
+            borderRadius:14, padding:'8px 16px',
+            fontSize:17, fontWeight:700, cursor:'pointer',
+            boxShadow: trainIdx===i ? '0 4px 16px rgba(255,107,53,.45)' : '0 2px 8px rgba(0,0,0,.07)',
+          }}>{t.emoji} {t.name}</button>
+        ))}
+      </div>
+
+      <div style={{display:'flex',gap:8,alignItems:'flex-start'}}>
+        {/* Tool panel */}
+        <div style={{
+          display:'flex',flexDirection:'column',gap:7,
+          background:'#fff',borderRadius:18,padding:9,
+          boxShadow:'0 4px 16px rgba(0,0,0,.09)',flexShrink:0,
+        }}>
+          {TOOLS.map(t => (
+            <button key={t.id} onClick={() => setTool(t.id)}
+              className="tool-btn" title={t.label} style={{
+              width:52,height:52,borderRadius:13,
+              background: tool===t.id ? 'linear-gradient(135deg,#FF6B35,#FFAA44)' : '#F5F5F5',
+              border:`3px solid ${tool===t.id ? '#FF6B35' : '#E5E5E5'}`,
+              fontSize:22,cursor:'pointer',
+              display:'flex',alignItems:'center',justifyContent:'center',
+              transition:'background .15s,border .15s',
+              boxShadow: tool===t.id ? '0 3px 10px rgba(255,107,53,.35)' : 'none',
+            }}>{t.icon}</button>
+          ))}
+          <div style={{height:2,background:'#EEE',margin:'2px 0'}}/>
+          <button onClick={initCanvas} className="tool-btn" title="Очистить всё" style={{
+            width:52,height:52,borderRadius:13,
+            background:'#F5F5F5',border:'3px solid #E5E5E5',
+            fontSize:22,cursor:'pointer',
+          }}>🗑️</button>
+        </div>
+
+        {/* Canvas */}
+        <canvas ref={canvasRef} width={450} height={298}
+          onMouseDown={onDown} onMouseMove={onMove}
+          onMouseUp={onUp}     onMouseLeave={onUp}
+          onTouchStart={onDown} onTouchMove={onMove} onTouchEnd={onUp}
+          style={{
+            flex:1,borderRadius:16,border:'3px solid #EEE',
+            background:'#fff',display:'block',
+            cursor: tool==='bucket' ? 'cell' : 'crosshair',
+            touchAction:'none', maxWidth:'100%',
+            boxShadow:'0 5px 20px rgba(0,0,0,.09)',
+          }}
+        />
+      </div>
+
+      {/* Color palette */}
+      <div style={{
+        display:'flex',flexWrap:'wrap',gap:9,marginTop:10,
+        background:'#fff',borderRadius:18,padding:'12px 14px',
+        boxShadow:'0 4px 16px rgba(0,0,0,.07)',justifyContent:'center',
+      }}>
+        {PALETTE.map(c => (
+          <button key={c} onClick={() => setColor(c)} className="color-btn" style={{
+            width:40,height:40,borderRadius:'50%',background:c,cursor:'pointer',
+            border: color===c ? '4px solid #222' : '3px solid #CCC',
+            transform: color===c ? 'scale(1.28)' : 'scale(1)',
+            transition:'transform .15s,border .15s',
+            outline: color===c ? '2px solid #fff' : 'none',
+            outlineOffset:'-4px',
+            boxShadow: color===c ? '0 0 0 1.5px #222' : '0 2px 7px rgba(0,0,0,.18)',
+          }}/>
+        ))}
+      </div>
+
+      {/* Active hint */}
+      <div style={{
+        textAlign:'center',marginTop:8,
+        fontSize:14,color:'#BBB',fontWeight:600,letterSpacing:.3,
+      }}>
+        {TOOLS.find(t=>t.id===tool)?.label}
+        {tool !== 'eraser' && (
+          <span style={{
+            display:'inline-block',width:16,height:16,
+            borderRadius:'50%',background:color,
+            border:'2px solid #DDD',verticalAlign:'middle',
+            marginLeft:8,
+          }}/>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════
+   APP SHELL
+════════════════════════════════════════ */
+function App() {
+  const [mode, setMode] = useState('quiz');
+  return (
+    <div style={{
+      maxWidth:620, margin:'0 auto',
+      minHeight:'100vh',
+      background:'linear-gradient(175deg,#FFF5E8 0%,#FFFAEF 100%)',
+    }}>
+      {/* Header */}
+      <div style={{
+        background:'linear-gradient(135deg,#FF6B35 0%,#FF9A3C 100%)',
+        padding:'14px 16px 0',
+        borderRadius:'0 0 30px 30px',
+        boxShadow:'0 5px 28px rgba(255,107,53,.38)',
+        position:'sticky',top:0,zIndex:100,
+      }}>
+        <div style={{
+          textAlign:'center',fontWeight:800,fontSize:28,color:'#fff',
+          textShadow:'0 2px 12px rgba(0,0,0,.22)',letterSpacing:1.5,
+          marginBottom:10,
+        }}>
+          🚂 Паровозики 🚂
+        </div>
+        <div style={{display:'flex',justifyContent:'center',gap:4}}>
+          {[
+            {id:'quiz', label:'🎯 Угадай!'},
+            {id:'color',label:'🎨 Раскрась!'},
+          ].map(tab => (
+            <button key={tab.id} onClick={() => setMode(tab.id)}
+              className="tab-btn"
+              style={{
+                padding:'11px 34px',
+                background: mode===tab.id ? '#fff' : 'transparent',
+                border:'none',borderRadius:'15px 15px 0 0',
+                fontSize:17,fontWeight:800,
+                color: mode===tab.id ? '#FF6B35' : 'rgba(255,255,255,.88)',
+                cursor:'pointer',transition:'all .2s',
+                boxShadow: mode===tab.id ? '0 -4px 14px rgba(0,0,0,.08)' : 'none',
+              }}>{tab.label}</button>
+          ))}
+        </div>
+      </div>
+
+      {/* Content */}
+      <div style={{padding:'14px 6px 28px'}}>
+        {mode==='quiz'  ? <QuizMode  key="quiz"/>  : null}
+        {mode==='color' ? <ColoringMode key="color"/> : null}
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
